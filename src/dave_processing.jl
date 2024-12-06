@@ -1,5 +1,7 @@
 export read_var
 
+PREDICTED_NAME = "predicted"
+
 function guess_layer(quant::Quantity)::Union{String,Nothing}
     # TODO: have list of known variables.
     var = lowercase(replace(quant.id, "dave_" => ""))
@@ -96,4 +98,44 @@ function read_var(repo::String, site::String, quant::Quantity,
         error("Merging observations with predictions for quantity $(quant.name) at site $site resulted in a data table with 0 rows.")
     end
     return data
+end
+
+function read_var(repo::String, site::String, vars::Array{String},
+    require_obs::Bool = true)::Tuple{DataFrame, Vector{String}}
+
+    read_obs = length(vars) == 1
+    if require_obs && !read_obs
+        error("require_obs cannot be true when plotting multiple variables")
+    end
+
+    ynames::Vector{String} = []
+
+    # Read all data into a single data frame.
+    data::Union{DataFrame, Nothing} = nothing
+    for var in vars
+        quant = find_quantity(var)
+        predicted_name = read_obs ? PREDICTED_NAME : quant.name
+        ynames = [ynames..., predicted_name]
+        var_data = read_var(repo, site, quant, read_obs, require_obs,
+                            predicted_name)
+        if data === nothing
+            data = var_data
+        else
+            data = fuzzy_merge(data, var_data)
+        end
+    end
+
+    return (data, ynames)
+end
+
+function aggregate_years(data::DataFrame, aggregator::Function)
+    # Create a day of year column.
+    data[:, :day] = dayofyear.(data.date)
+
+    cols_to_aggregate = names(data, Not([:date, :day]))
+
+    # Group by day and apply the aggregator.
+    result = combine(groupby(data, :day),
+                     [col => aggregator => col for col in cols_to_aggregate]...)
+    return result
 end
