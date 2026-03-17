@@ -1,6 +1,5 @@
 module Dave
 
-# Write your package code here.
 include("quantity.jl")
 include("quantities.jl")
 include("read_ozflux.jl")

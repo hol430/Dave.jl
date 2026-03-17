@@ -1,6 +1,7 @@
-export read_var
+export read_var, set_obs_data_path!, clear_obs_data_path!, get_obs_data_path
 
 PREDICTED_NAME = "predicted"
+const OBS_DATA_DIR_OVERRIDE = Ref{Union{Nothing, String}}(nothing)
 
 function guess_layer(quant::Quantity)::Union{String,Nothing}
     # TODO: have list of known variables.
@@ -21,8 +22,38 @@ function get_pred_layer(quant::Quantity, predictions::DataFrame)::String
     error("Unsure which layer to look at in variable ", quant.name)
 end
 
-function get_obs_file_path()::String
-    return "/home/drew/code/lpj-guess/output-analysis/inst/extdata/ozflux-obs.nc"
+function set_obs_data_path!(path::String)::Nothing
+    if !isdir(path)
+        error("Observed data directory does not exist: $path")
+    end
+    OBS_DATA_DIR_OVERRIDE[] = abspath(path)
+    return nothing
+end
+
+function clear_obs_data_path!()::Nothing
+    OBS_DATA_DIR_OVERRIDE[] = nothing
+    return nothing
+end
+
+function get_obs_data_path()::String
+    if OBS_DATA_DIR_OVERRIDE[] !== nothing
+        return OBS_DATA_DIR_OVERRIDE[]
+    end
+
+    env_path = get(ENV, "DAVE_OBS_PATH", "")
+    if !isempty(env_path)
+        env_path_abs = abspath(env_path)
+        if !isdir(env_path_abs)
+            error("DAVE_OBS_PATH is set but is not a directory: $env_path_abs")
+        end
+        return env_path_abs
+    end
+
+    error("Observed data path is not configured. Call set_obs_data_path!(\"/path/to/data\") or set DAVE_OBS_PATH to a directory containing observed data files.")
+end
+
+function get_obs_file_path(filename::String = "ozflux-obs.nc")::String
+    return joinpath(get_obs_data_path(), filename)
 end
 
 function get_obs_var_name(quant::Quantity)::String
